@@ -65,22 +65,26 @@ dialog h2{margin:0 0 12px}
 #toast.on{opacity:1}
 @media print{body *{visibility:hidden}#strukBox,#strukBox *{visibility:visible}#strukBox{position:absolute;left:0;top:0;width:100%}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+[hidden]{display:none!important}.who{color:#B8C1D6;font-size:13px}#out{background:none;border:1.5px solid #3b4a6b;color:#fff;border-radius:8px;padding:6px 10px;font-weight:600}.login{max-width:380px;margin:12vh auto;padding:0 16px}.lnk{background:none;border:0;color:var(--bad);font-weight:600;padding:4px}
 </style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 </head>
 <body>
-<header>
- <h1 id="brand">Kasir Rental</h1>
+<section id="login" class="login" hidden><h1 style="margin:0 0 4px">Masuk</h1><p style="color:var(--mut);margin-top:0">Gunakan akun yang diberikan pemilik usaha.</p>
+<form id="lf" class="card"><label>Email<input id="lE" type="email" autocomplete="username" required></label><label style="margin-top:10px">Password<input id="lP" type="password" autocomplete="current-password" required></label><p id="lErr" style="color:var(--bad);min-height:22px;margin:8px 0 0"></p><button class="btn" id="lBtn" style="width:100%">Masuk</button></form></section>
+<header id="hdr" hidden>
+ <h1 id="brand">Kasir Rental</h1><span class="who" id="who"></span><button id="out">Keluar</button>
  <nav role="tablist">
   <button role="tab" data-v="unit" aria-selected="true">Unit</button>
   <button role="tab" data-v="laporan" aria-selected="false">Laporan</button>
-  <button role="tab" data-v="atur" aria-selected="false">Pengaturan</button>
+  <button role="tab" id="tabAtur" data-v="atur" aria-selected="false">Pengaturan</button>
  </nav>
 </header>
-<main>
+<main id="app" hidden>
  <section id="v-unit" class="view on"><div class="units" id="units"></div></section>
 
  <section id="v-laporan" class="view">
-  <div class="card"><label>Tanggal<input type="date" id="day"></label></div>
+  <div class="card" id="dayCard"><label>Tanggal<input type="date" id="day"></label></div>
   <div class="stats">
    <div class="stat"><small>Pendapatan</small><b id="sT">Rp0</b></div>
    <div class="stat"><small>Sewa unit</small><b id="sR">Rp0</b></div>
@@ -91,12 +95,8 @@ dialog h2{margin:0 0 12px}
   <div class="card" style="overflow-x:auto"><h2>Per unit</h2>
    <table><thead><tr><th>Unit</th><th class="r">Sesi</th><th class="r">Menit</th><th class="r">Total</th></tr></thead><tbody id="perUnit"></tbody></table></div>
   <div class="card" style="overflow-x:auto"><h2>Transaksi</h2>
-   <table><thead><tr><th>Selesai</th><th>Unit</th><th>Durasi</th><th>Bayar</th><th class="r">Total</th></tr></thead><tbody id="slist"></tbody></table></div>
-  <div class="card"><h2>Data</h2>
-   <p style="margin-top:0;color:var(--mut)">Data tersimpan di browser perangkat ini. Cadangkan setiap tutup toko.</p>
-   <div class="row"><button class="btn sec" id="csv">Ekspor CSV</button><button class="btn sec" id="bak">Cadangkan</button><button class="btn sec" id="res">Pulihkan</button></div>
-   <input type="file" id="file" accept="application/json" hidden>
-  </div>
+   <table><thead><tr><th>Selesai</th><th>Unit</th><th>Durasi</th><th>Bayar</th><th class="r">Total</th><th></th></tr></thead><tbody id="slist"></tbody></table></div>
+  <div class="card" id="dataCard"><h2>Data</h2><div class="row"><button class="btn sec" id="csv">Ekspor semua ke CSV</button></div></div>
  </section>
 
  <section id="v-atur" class="view">
@@ -124,24 +124,37 @@ dialog h2{margin:0 0 12px}
 <div id="toast" role="status"></div>
 
 <script>
+const SB_URL='GANTI_URL_PROYEK',SB_KEY='GANTI_KUNCI_ANON';
+const sb=window.supabase.createClient(SB_URL,SB_KEY);
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
-const KEY='kasir-rental-v1';
-const U=(id,n,r)=>({id,n,r,start:null,items:[]});
-const seed=()=>({nama:'RENTALPS',blok:15,next:100,units:[U(1,'PS2',2500),U(2,'PS3 - 1',4000),U(3,'PS3 - 2',4000),U(4,'PS3 - 3',4000),U(5,'PS4',7000)],
- products:[{id:11,n:'Air mineral',p:4000},{id:12,n:'Mie instan',p:7000},{id:13,n:'Kopi sachet',p:5000},{id:14,n:'Snack',p:3000}],sales:[]});
-let db;try{db=JSON.parse(localStorage.getItem(KEY))||seed()}catch(e){db=seed()}
-let bill=null,method='Tunai',snackId=null;
+let db={nama:'RENTALPS',blok:15,units:[],products:[]},sales=[],me=null,off=0,bill=null,method='Tunai',snackId=null,started=false;
+const now=()=>Date.now()+off;
 const rp=n=>'Rp'+Math.round(n).toLocaleString('id-ID');
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"}[c]));
 const day=d=>new Date(d).toLocaleDateString('sv');
 const hm=d=>new Date(d).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
-function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2600)}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){toast('Data gagal disimpan. Cadangkan lewat menu Laporan.')}}
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),3200)}
+const isOwner=()=>me&&me.role==='owner';
 const unit=id=>db.units.find(u=>u.id===id);
 const itemsTotal=u=>u.items.reduce((a,i)=>a+i.p*i.q,0);
-const dur=ms=>{const s=Math.floor(ms/1000);return [s/3600|0,(s%3600)/60|0,s%60].map(x=>String(x).padStart(2,'0')).join(':')};
-function rent(rate,ms){const m=Math.max(1,Math.ceil(ms/60000)),b=Math.max(1,db.blok||15),mm=Math.ceil(m/b)*b;return Math.ceil(rate*mm/60/100)*100}
+const dur=ms=>{const s=Math.max(0,Math.floor(ms/1000));return [s/3600|0,(s%3600)/60|0,s%60].map(x=>String(x).padStart(2,'0')).join(':')};
 const billedMin=ms=>{const m=Math.max(1,Math.ceil(ms/60000)),b=Math.max(1,db.blok||15);return Math.ceil(m/b)*b};
+const rent=(rate,ms)=>Math.ceil(rate*billedMin(ms)/60/100)*100;
+async function call(p){const r=await p;if(r.error){toast(r.error.message||'Terjadi kesalahan. Coba lagi.');return null}return r.data===null?true:r.data}
+
+/* Data */
+async function syncTime(){const t0=Date.now(),r=await sb.rpc('server_now');if(r.data)off=Date.parse(r.data)-(t0+Date.now())/2}
+async function loadMeta(){
+ const [s,p]=await Promise.all([sb.from('settings').select('*').eq('id',1).single(),sb.from('products').select('*').order('id')]);
+ if(s.error||p.error){toast('Gagal memuat data. Cek koneksi internet.');return false}
+ db.nama=s.data.nama;db.blok=s.data.blok;db.products=p.data;$('#brand').textContent=db.nama;document.title=db.nama;return true}
+async function loadUnits(quiet){
+ const r=await sb.from('units').select('*').order('id');
+ if(r.error){if(!quiet)toast('Gagal memuat unit. Cek koneksi internet.');return false}
+ db.units=r.data.map(x=>({id:x.id,n:x.n,r:x.r,start:x.start_at?Date.parse(x.start_at):null,items:x.items||[]}));return true}
+async function poll(){if(!me||document.querySelector('dialog[open]'))return;
+ const a=JSON.stringify(db.units);await loadUnits(true);if(JSON.stringify(db.units)!==a)renderUnits()}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me)poll()});
 
 /* Navigasi */
 $$('nav button').forEach(b=>b.onclick=()=>{
@@ -156,33 +169,32 @@ function renderUnits(){
   return `<article class="u ${run?'run':''}" data-id="${u.id}"><div class="uh"><b>${esc(u.n)}</b><span>${rp(u.r)} per jam</span></div>`+
   (run?`<div class="tm" data-tm="${u.id}">00:00:00</div><div class="mu">Mulai ${hm(u.start)}. Sewa <b data-cs="${u.id}">Rp0</b>${j?`. Jajan <b>${rp(j)}</b>`:''}</div>
    <div class="row"><button class="btn sec" data-a="snack">Tambah jajan</button><button class="btn" data-a="stop">Stop</button></div>`
-  :`<div class="tm idle">Kosong</div><div class="mu"></div><div class="row"><button class="btn" data-a="start">Mulai</button></div>`)+`</article>`}).join('');
+  :`<div class="tm idle">Kosong</div><div class="mu"></div><div class="row"><button class="btn" data-a="start">Mulai</button></div>`)+`</article>`}).join('')||'<p>Belum ada unit. Tambahkan di Pengaturan.</p>';
  tick();
 }
-function tick(){const now=Date.now();db.units.forEach(u=>{if(u.start==null)return;
+function tick(){const n=now();db.units.forEach(u=>{if(u.start==null)return;
  const t=document.querySelector(`[data-tm="${u.id}"]`),c=document.querySelector(`[data-cs="${u.id}"]`);
- if(t)t.textContent=dur(now-u.start);if(c)c.textContent=rp(rent(u.r,now-u.start))})}
-setInterval(tick,1000);
-$('#units').onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;
+ if(t)t.textContent=dur(n-u.start);if(c)c.textContent=rp(rent(u.r,n-u.start))})}
+$('#units').onclick=async e=>{const b=e.target.closest('[data-a]');if(!b)return;
  const u=unit(+b.closest('.u').dataset.id),a=b.dataset.a;
- if(a==='start'){u.start=Date.now();u.items=[];save();renderUnits()}
- if(a==='snack')openSnack(u);
- if(a==='stop')openBill(u);
+ if(a==='start'){b.disabled=true;await call(sb.rpc('start_unit',{p_unit:u.id}));await loadUnits();renderUnits()}
+ if(a==='snack')openSnack(u);if(a==='stop')openBill(u);
 };
 
 /* Jajanan */
 function openSnack(u){snackId=u.id;$('#snT').textContent='Jajan: '+u.n;renderSnack();$('#dSnack').showModal()}
-function renderSnack(){const u=unit(snackId);
- $('#snP').innerHTML=db.products.map(p=>`<button data-p="${p.id}">${esc(p.n)}<span>${rp(p.p)}</span></button>`).join('')||'<p>Belum ada barang. Tambahkan di Pengaturan.</p>';
+function renderSnack(){const u=unit(snackId);if(!u)return;
+ $('#snP').innerHTML=db.products.map(p=>`<button data-p="${p.id}">${esc(p.n)}<span>${rp(p.p)}</span></button>`).join('')||'<p>Belum ada barang. Minta owner menambahkan.</p>';
  $('#snI').innerHTML=u.items.map((i,x)=>`<div class="l2 mini"><span>${esc(i.n)} x${i.q}</span><span><b>${rp(i.p*i.q)}</b> <button data-r="${x}" aria-label="Kurangi ${esc(i.n)}">−</button></span></div>`).join('')}
-$('#snP').onclick=e=>{const b=e.target.closest('[data-p]');if(!b)return;const p=db.products.find(x=>x.id===+b.dataset.p),u=unit(snackId);
- const it=u.items.find(i=>i.n===p.n&&i.p===p.p);it?it.q++:u.items.push({n:p.n,p:p.p,q:1});save();renderSnack()};
-$('#snI').onclick=e=>{const b=e.target.closest('[data-r]');if(!b)return;const u=unit(snackId),it=u.items[+b.dataset.r];if(--it.q<=0)u.items.splice(+b.dataset.r,1);save();renderSnack()};
+$('#snP').onclick=async e=>{const b=e.target.closest('[data-p]');if(!b)return;b.disabled=true;
+ await call(sb.rpc('add_item',{p_unit:snackId,p_product:+b.dataset.p}));await loadUnits();renderSnack()};
+$('#snI').onclick=async e=>{const b=e.target.closest('[data-r]');if(!b)return;b.disabled=true;
+ await call(sb.rpc('remove_item',{p_unit:snackId,p_idx:+b.dataset.r}));await loadUnits();renderSnack()};
 $('#snOk').onclick=()=>{$('#dSnack').close();renderUnits()};
 
 /* Tagihan */
 function openBill(u){
- const end=Date.now(),ms=end-u.start,sewa=rent(u.r,ms),j=itemsTotal(u);
+ const end=now(),ms=end-u.start,sewa=rent(u.r,ms),j=itemsTotal(u);
  bill={uid:u.id,end,ms,sewa,j,total:sewa+j};
  $('#bT').textContent='Tagihan '+u.n;
  $('#bL').innerHTML=`<div class="l2"><span>Durasi main</span><span>${dur(ms)}</span></div><div class="l2"><span>Ditagih ${billedMin(ms)} menit</span><span>${rp(sewa)}</span></div>`+
@@ -197,64 +209,86 @@ $('#seg').onclick=e=>{const b=e.target.closest('button');if(b)setMethod(b.datase
 $('#quick').onclick=e=>{const b=e.target.closest('button');if(b){$('#cash').value=b.dataset.v;calc()}};
 $('#cash').oninput=calc;
 $('#bBack').onclick=()=>$('#dBill').close();
-$('#bOk').onclick=()=>{
- const u=unit(bill.uid),bayar=method==='Tunai'?+$('#cash').value:bill.total;
- const s={id:Date.now(),t:new Date(bill.end).toISOString(),start:new Date(u.start).toISOString(),unit:u.n,ms:bill.ms,menit:billedMin(bill.ms),sewa:bill.sewa,items:u.items.slice(),jajan:bill.j,total:bill.total,method,bayar,kembali:bayar-bill.total};
- db.sales.push(s);u.start=null;u.items=[];save();$('#dBill').close();renderUnits();showStruk(s);
+$('#bOk').onclick=async()=>{
+ $('#bOk').disabled=true;
+ const s=await call(sb.rpc('stop_unit',{p_unit:bill.uid,p_end:new Date(bill.end).toISOString(),p_method:method,p_bayar:method==='Tunai'?+$('#cash').value:bill.total}));
+ $('#dBill').close();await loadUnits();renderUnits();if(s&&s!==true)showStruk(s);
 };
 function showStruk(s){
- $('#strukBox').innerHTML=`<div class="c"><b>${esc(db.nama)}</b><br>${new Date(s.t).toLocaleString('id-ID')}</div><hr><div>${esc(s.unit)}, ${hm(s.start)} sampai ${hm(s.t)}</div>
+ $('#strukBox').innerHTML=`<div class="c"><b>${esc(db.nama)}</b><br>${new Date(s.t).toLocaleString('id-ID')}</div><hr><div>${esc(s.unit)}, ${hm(s.start_at)} sampai ${hm(s.t)}</div>
  <div class="l2"><span>Sewa ${s.menit} menit</span><span>${rp(s.sewa)}</span></div>`+
- s.items.map(i=>`<div class="l2"><span>${esc(i.n)} x${i.q}</span><span>${rp(i.p*i.q)}</span></div>`).join('')+
- `<hr><div class="l2"><b>Total</b><b>${rp(s.total)}</b></div><div class="l2"><span>${s.method}</span><span>${rp(s.bayar)}</span></div><div class="l2"><span>Kembali</span><span>${rp(s.kembali)}</span></div><hr><div class="c">Terima kasih</div>`;
+ (s.items||[]).map(i=>`<div class="l2"><span>${esc(i.n)} x${i.q}</span><span>${rp(i.p*i.q)}</span></div>`).join('')+
+ `<hr><div class="l2"><b>Total</b><b>${rp(s.total)}</b></div><div class="l2"><span>${esc(s.method)}</span><span>${rp(s.bayar)}</span></div><div class="l2"><span>Kembali</span><span>${rp(s.kembali)}</span></div><hr><div class="c">Terima kasih</div>`;
  $('#dStruk').showModal();
 }
 $('#sPrint').onclick=()=>window.print();$('#sClose').onclick=()=>$('#dStruk').close();
 
 /* Laporan */
-function renderReport(){
- const d=$('#day').value||day(Date.now()),list=db.sales.filter(s=>day(s.t)===d);
- const sum=(f,k='total')=>list.filter(f).reduce((a,s)=>a+s[k],0),all=()=>true;
+async function renderReport(){
+ const d=isOwner()?($('#day').value||day(now())):day(now());
+ const a=new Date(d+'T00:00:00'),b=new Date(a.getTime()+864e5);
+ const r=await sb.from('sales').select('*').gte('t',a.toISOString()).lt('t',b.toISOString()).order('t');
+ if(r.error)return toast('Gagal memuat laporan.');
+ const list=sales=r.data;
+ const sum=(f,k='total')=>list.filter(f).reduce((x,s)=>x+s[k],0),all=()=>true;
  $('#sT').textContent=rp(sum(all));$('#sR').textContent=rp(sum(all,'sewa'));$('#sJ').textContent=rp(sum(all,'jajan'));
  $('#sC').textContent=rp(sum(s=>s.method==='Tunai'));$('#sN').textContent=rp(sum(s=>s.method!=='Tunai'));
  const m={};list.forEach(s=>{const x=m[s.unit]||(m[s.unit]={n:0,mn:0,t:0});x.n++;x.mn+=s.menit;x.t+=s.total});
  $('#perUnit').innerHTML=Object.entries(m).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="r">${v.n}</td><td class="r">${v.mn}</td><td class="r">${rp(v.t)}</td></tr>`).join('')||'<tr><td colspan="4">Belum ada data.</td></tr>';
- $('#slist').innerHTML=list.slice().reverse().map(s=>`<tr><td>${hm(s.t)}</td><td>${esc(s.unit)}</td><td>${s.menit} mnt</td><td>${s.method}</td><td class="r">${rp(s.total)}</td></tr>`).join('')||'<tr><td colspan="5">Belum ada transaksi pada tanggal ini.</td></tr>';
+ $('#slist').innerHTML=list.slice().reverse().map(s=>`<tr><td>${hm(s.t)}</td><td>${esc(s.unit)}</td><td>${s.menit} mnt</td><td>${esc(s.method)}</td><td class="r">${rp(s.total)}</td><td>${isOwner()?`<button class="lnk" data-void="${s.id}">Hapus</button>`:''}</td></tr>`).join('')||'<tr><td colspan="6">Belum ada transaksi pada tanggal ini.</td></tr>';
 }
 $('#day').value=day(Date.now());$('#day').onchange=renderReport;
+$('#slist').onclick=async e=>{const b=e.target.closest('[data-void]');if(!b||!confirm('Hapus transaksi ini? Tindakan tidak bisa dibatalkan.'))return;
+ if(await call(sb.from('sales').delete().eq('id',+b.dataset.void)))renderReport()};
 function download(n,t,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type}));a.download=n;document.body.appendChild(a);a.click();a.remove()}
-$('#csv').onclick=()=>{const r=[['Tanggal','Unit','Mulai','Selesai','Menit ditagih','Sewa','Jajanan','Total','Metode']];
- db.sales.forEach(s=>r.push([day(s.t),'"'+s.unit+'"',hm(s.start),hm(s.t),s.menit,s.sewa,s.jajan,s.total,s.method]));
- download('laporan-rental.csv',r.map(x=>x.join(',')).join('\n'),'text/csv')};
-$('#bak').onclick=()=>download('cadangan-rental-'+day(Date.now())+'.json',JSON.stringify(db),'application/json');
-$('#res').onclick=()=>$('#file').click();
-$('#file').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();
- r.onload=()=>{try{const x=JSON.parse(r.result);if(!Array.isArray(x.units)||!Array.isArray(x.sales))throw 0;
-  if(confirm('Ganti semua data dengan file cadangan ini?')){db=x;save();init();toast('Data dipulihkan')}}catch(_){toast('File cadangan tidak valid.')}};
- r.readAsText(f);e.target.value=''};
+$('#csv').onclick=async()=>{let all=[],from=0;
+ for(;;){const r=await sb.from('sales').select('*').order('t').range(from,from+999);if(r.error)return toast('Gagal mengekspor data.');all=all.concat(r.data);if(r.data.length<1000)break;from+=1000}
+ const rows=[['Tanggal','Unit','Mulai','Selesai','Menit ditagih','Sewa','Jajanan','Total','Metode']];
+ all.forEach(s=>rows.push([day(s.t),'"'+s.unit+'"',hm(s.start_at),hm(s.t),s.menit,s.sewa,s.jajan,s.total,s.method]));
+ download('laporan-rental.csv',rows.map(x=>x.join(',')).join('\n'),'text/csv')};
 
-/* Pengaturan */
+/* Pengaturan (owner) */
 function renderSettings(){
+ if(!isOwner())return;
  $('#aNama').value=db.nama;$('#aBlok').value=db.blok;
  $('#aUnits').innerHTML=db.units.map(u=>`<div class="f" data-u="${u.id}"><input data-k="n" value="${esc(u.n)}" aria-label="Nama unit"><input data-k="r" type="number" inputmode="numeric" value="${u.r}" aria-label="Tarif per jam" ${u.start!=null?'disabled':''}><button data-del ${u.start!=null?'disabled':''}>Hapus</button></div>`).join('');
  $('#aProds').innerHTML=db.products.map(p=>`<div class="f" data-p="${p.id}"><input data-k="n" value="${esc(p.n)}" aria-label="Nama barang"><input data-k="p" type="number" inputmode="numeric" value="${p.p}" aria-label="Harga"><button data-del>Hapus</button></div>`).join('');
 }
-$('#aNama').onchange=e=>{db.nama=e.target.value.trim()||'RENTALPS';save();init()};
-$('#aBlok').onchange=e=>{db.blok=Math.max(1,+e.target.value||15);save();renderSettings()};
-function edit(list,idAttr){return e=>{const row=e.target.closest('[data-'+idAttr+']');if(!row)return;const it=list().find(x=>x.id===+row.dataset[idAttr]);
- if(e.target.matches('[data-k]')){const k=e.target.dataset.k;it[k]=k==='n'?(e.target.value.trim()||it[k]):Math.max(0,+e.target.value||0);save();renderUnits()}}}
-$('#aUnits').onchange=edit(()=>db.units,'u');$('#aProds').onchange=edit(()=>db.products,'p');
-$('#aUnits').onclick=e=>{if(!e.target.matches('[data-del]'))return;const id=+e.target.closest('[data-u]').dataset.u;
- if(confirm('Hapus unit ini?')){db.units=db.units.filter(u=>u.id!==id);save();renderSettings();renderUnits()}};
-$('#aProds').onclick=e=>{if(!e.target.matches('[data-del]'))return;const id=+e.target.closest('[data-p]').dataset.p;
- if(confirm('Hapus barang ini?')){db.products=db.products.filter(p=>p.id!==id);save();renderSettings()}};
-$('#nuAdd').onclick=()=>{const n=$('#nuN').value.trim(),r=+$('#nuR').value;if(!n||!(r>0)){toast('Isi nama unit dan tarif.');return}
- db.units.push(U(db.next++,n,r));save();$('#nuN').value=$('#nuR').value='';renderSettings();renderUnits()};
-$('#npAdd').onclick=()=>{const n=$('#npN').value.trim(),p=+$('#npP').value;if(!n||!(p>=0)||$('#npP').value===''){toast('Isi nama barang dan harga.');return}
- db.products.push({id:db.next++,n,p});save();$('#npN').value=$('#npP').value='';renderSettings()};
+const refresh=async t=>{t==='units'?await loadUnits():await loadMeta();renderUnits();renderSettings()};
+$('#aNama').onchange=async e=>{if(await call(sb.from('settings').update({nama:e.target.value.trim()||'RENTALPS'}).eq('id',1)))refresh('settings')};
+$('#aBlok').onchange=async e=>{if(await call(sb.from('settings').update({blok:Math.max(1,+e.target.value||15)}).eq('id',1)))refresh('settings')};
+function bindEdit(box,table,attr){$(box).onchange=async e=>{const row=e.target.closest('[data-'+attr+']'),k=e.target.dataset.k;if(!row||!k)return;
+ const v=k==='n'?e.target.value.trim():Math.max(0,+e.target.value||0);if(k==='n'&&!v)return renderSettings();
+ if(await call(sb.from(table).update({[k]:v}).eq('id',+row.dataset[attr])))refresh(table);else renderSettings()}}
+function bindDel(box,table,attr,msg){$(box).onclick=async e=>{if(!e.target.matches('[data-del]'))return;
+ const id=+e.target.closest('[data-'+attr+']').dataset[attr];if(!confirm(msg))return;
+ if(await call(sb.from(table).delete().eq('id',id)))refresh(table)}}
+bindEdit('#aUnits','units','u');bindEdit('#aProds','products','p');
+bindDel('#aUnits','units','u','Hapus unit ini?');bindDel('#aProds','products','p','Hapus barang ini?');
+$('#nuAdd').onclick=async()=>{const n=$('#nuN').value.trim(),r=+$('#nuR').value;if(!n||!(r>0)){toast('Isi nama unit dan tarif.');return}
+ if(await call(sb.from('units').insert({n,r}))){$('#nuN').value=$('#nuR').value='';refresh('units')}};
+$('#npAdd').onclick=async()=>{const n=$('#npN').value.trim(),p=+$('#npP').value;if(!n||!(p>=0)||$('#npP').value===''){toast('Isi nama barang dan harga.');return}
+ if(await call(sb.from('products').insert({n,p}))){$('#npN').value=$('#npP').value='';refresh('products')}};
 
-function init(){$('#brand').textContent=db.nama;document.title=db.nama;renderUnits();renderReport();renderSettings()}
-init();
+/* Login */
+$('#lf').onsubmit=async e=>{e.preventDefault();$('#lErr').textContent='';$('#lBtn').disabled=true;
+ const r=await sb.auth.signInWithPassword({email:$('#lE').value.trim(),password:$('#lP').value});
+ $('#lBtn').disabled=false;
+ if(r.error){$('#lErr').textContent='Email atau password salah.';return}
+ boot()};
+$('#out').onclick=async()=>{await sb.auth.signOut();location.reload()};
+async function boot(){
+ const {data:{session}}=await sb.auth.getSession();
+ if(!session){$('#login').hidden=false;$('#hdr').hidden=true;$('#app').hidden=true;return}
+ const p=await sb.from('profiles').select('*').eq('id',session.user.id).single();
+ if(p.error||!p.data){await sb.auth.signOut();$('#lErr').textContent='Akun belum terdaftar di sistem.';$('#login').hidden=false;return}
+ me=p.data;$('#login').hidden=true;$('#hdr').hidden=false;$('#app').hidden=false;
+ $('#who').textContent=me.nama+' ('+(isOwner()?'owner':'admin')+')';
+ ['#tabAtur','#dataCard','#dayCard'].forEach(s=>$(s).hidden=!isOwner());
+ await syncTime();await loadMeta();await loadUnits();renderUnits();renderReport();renderSettings();
+ if(!started){started=true;setInterval(tick,1000);setInterval(poll,6000);setInterval(syncTime,300000)}
+}
+boot();
 </script>
 </body>
 </html>
