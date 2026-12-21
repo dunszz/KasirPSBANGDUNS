@@ -69,6 +69,8 @@ dialog h2{margin:0 0 12px}
 input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:100%;max-width:100%;min-width:0;min-height:46px;text-align:left}
 input[type=date]::-webkit-date-and-time-value{text-align:left}
 header nav{order:3;width:100%}
+select{padding:11px 12px;border:1.5px solid var(--line);border-radius:10px;background:#fff;width:100%;color:var(--ink)}
+dialog{overflow:auto}dialog label{margin-bottom:8px}
 </style>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -80,6 +82,7 @@ header nav{order:3;width:100%}
  <h1 id="brand">Kasir Rental</h1><span class="who" id="who"></span><button id="out">Keluar</button>
  <nav role="tablist">
   <button role="tab" data-v="unit" aria-selected="true">Unit</button>
+  <button role="tab" data-v="sewa" aria-selected="false">Sewa</button>
   <button role="tab" data-v="laporan" aria-selected="false">Laporan</button>
   <button role="tab" id="tabAtur" data-v="atur" aria-selected="false">Pengaturan</button>
  </nav>
@@ -87,12 +90,18 @@ header nav{order:3;width:100%}
 <main id="app" hidden>
  <section id="v-unit" class="view on"><div class="units" id="units"></div></section>
 
+ <section id="v-sewa" class="view">
+  <div class="row" style="margin:0 0 12px"><button class="btn" id="loanNew">Sewa baru (bawa pulang)</button></div>
+  <div class="units" id="loans"></div>
+ </section>
+
  <section id="v-laporan" class="view">
   <div class="card" id="dayCard"><label>Tanggal<input type="date" id="day"></label></div>
   <div class="stats">
    <div class="stat"><small>Pendapatan</small><b id="sT">Rp0</b></div>
    <div class="stat"><small>Sewa unit</small><b id="sR">Rp0</b></div>
    <div class="stat"><small>Jajanan</small><b id="sJ">Rp0</b></div>
+   <div class="stat"><small>Sewa bawa pulang</small><b id="sL">Rp0</b></div>
    <div class="stat"><small>Tunai</small><b id="sC">Rp0</b></div>
    <div class="stat"><small>QRIS dan transfer</small><b id="sN">Rp0</b></div>
   </div>
@@ -100,6 +109,9 @@ header nav{order:3;width:100%}
    <table><thead><tr><th>Unit</th><th class="r">Sesi</th><th class="r">Menit</th><th class="r">Total</th></tr></thead><tbody id="perUnit"></tbody></table></div>
   <div class="card" style="overflow-x:auto"><h2>Per kasir</h2>
    <table><thead><tr><th>Kasir</th><th class="r">Sesi</th><th class="r">Total</th></tr></thead><tbody id="perKasir"></tbody></table></div>
+  <div class="card" style="overflow-x:auto"><h2>Sewa bawa pulang</h2>
+   <table><thead><tr><th>Penyewa</th><th>Paket</th><th>Kasir</th><th class="r">Jumlah</th></tr></thead><tbody id="loanRep"></tbody></table>
+   <small style="color:var(--mut)">Deposit tidak dihitung sebagai pendapatan.</small></div>
   <div class="card" style="overflow-x:auto"><h2>Transaksi</h2>
    <table><thead><tr><th>Selesai</th><th>Unit</th><th>Durasi</th><th>Bayar</th><th>Kasir</th><th class="r">Total</th><th></th></tr></thead><tbody id="slist"></tbody></table></div>
   <div class="card" id="dataCard"><h2>Data</h2><div class="row"><button class="btn sec" id="csv">Ekspor semua ke CSV</button></div></div>
@@ -113,6 +125,9 @@ header nav{order:3;width:100%}
    <div class="add"><input id="nuN" placeholder="Nama unit baru"><input id="nuR" type="number" inputmode="numeric" placeholder="Tarif/jam"><button class="btn" id="nuAdd">Tambah</button></div></div>
   <div class="card"><h2>Jajanan</h2><div id="aProds"></div>
    <div class="add"><input id="npN" placeholder="Nama barang"><input id="npP" type="number" inputmode="numeric" placeholder="Harga"><button class="btn" id="npAdd">Tambah</button></div></div>
+  <div class="card"><h2>Paket sewa bawa pulang</h2><div id="aPaket"></div>
+   <small style="color:var(--mut)">Kolom: nama paket, harga, durasi (jam). Denda telat per jam = harga dibagi durasi.</small>
+   <div class="add" style="grid-template-columns:2fr 1fr 1fr auto"><input id="pkN" placeholder="Nama paket"><input id="pkH" type="number" inputmode="numeric" placeholder="Harga"><input id="pkJ" type="number" inputmode="numeric" placeholder="Jam"><button class="btn" id="pkAdd">Tambah</button></div></div>
  </section>
 </main>
 
@@ -126,13 +141,34 @@ header nav{order:3;width:100%}
  <div class="row"><button class="btn sec" id="bBack">Lanjut main</button><button class="btn" id="bOk">Selesai</button></div></dialog>
 
 <dialog id="dStruk"><div id="strukBox" class="struk"></div>
- <div class="row"><button class="btn sec" id="sPrint">Cetak</button><button class="btn" id="sClose">Tutup</button></div></dialog>
+ <div class="row"><button class="btn sec" id="sPrint">Cetak</button><button class="btn sec" id="sWa" hidden>WhatsApp</button><button class="btn" id="sClose">Tutup</button></div></dialog>
+<dialog id="dLoan"><h2>Sewa bawa pulang</h2>
+ <label>Paket<select id="lPk"></select></label>
+ <label>Unit PS yang dibawa<select id="lUn"></select></label>
+ <label>Nama penyewa<input id="lNm"></label>
+ <label>WhatsApp<input id="lWa" type="tel" inputmode="tel" placeholder="08xxxxxxxxxx"></label>
+ <label>Alamat<input id="lAl"></label>
+ <label>Jaminan<input id="lJm" placeholder="Contoh: KTP ditahan"></label>
+ <label>Deposit (Rp)<input id="lDp" type="number" inputmode="numeric" min="0"></label>
+ <label>Ongkir antar jemput (Rp)<input id="lOg" type="number" inputmode="numeric" min="0"></label>
+ <label>Kelengkapan yang dibawa<input id="lKl" placeholder="PS3, stik x2, HDMI, power, TV"></label>
+ <div class="seg" id="lSeg"><button data-m="Tunai" aria-pressed="true">Tunai</button><button data-m="QRIS" aria-pressed="false">QRIS</button><button data-m="Transfer" aria-pressed="false">Transfer</button></div>
+ <div class="l2 t"><span>Bayar sekarang</span><span id="lTot">Rp0</span></div>
+ <small style="color:var(--mut)">Sewa + ongkir + deposit. Deposit dikembalikan saat barang kembali.</small>
+ <div class="row"><button class="btn sec" id="lCancel">Batal</button><button class="btn" id="lOk">Simpan</button></div></dialog>
+
+<dialog id="dRet"><h2 id="rT"></h2><div id="rL"></div>
+ <label>Denda kerusakan atau kehilangan (Rp)<input id="rRs" type="number" inputmode="numeric" min="0" placeholder="0"></label>
+ <label>Kondisi barang saat kembali<input id="rCt"></label>
+ <div class="l2 t"><span id="rNet"></span><span id="rNetV"></span></div>
+ <div class="seg" id="rSeg"><button data-m="Tunai" aria-pressed="true">Tunai</button><button data-m="QRIS" aria-pressed="false">QRIS</button><button data-m="Transfer" aria-pressed="false">Transfer</button></div>
+ <div class="row"><button class="btn sec" id="rCancel">Batal</button><button class="btn" id="rOk">Selesai</button></div></dialog>
 <div id="toast" role="status"></div>
 
 <script>
 const sb=window.supabase.createClient(SB_URL,SB_KEY);
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
-let db={nama:'RENTALPS',blok:15,units:[],products:[]},sales=[],me=null,off=0,bill=null,method='Tunai',snackId=null,started=false;
+let db={nama:'RENTALPS',blok:15,units:[],products:[],packages:[]},sales=[],me=null,off=0,bill=null,method='Tunai',snackId=null,started=false;
 const now=()=>Date.now()+off;
 const rp=n=>'Rp'+Math.round(n).toLocaleString('id-ID');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -150,13 +186,13 @@ async function call(p){const r=await p;if(r.error){toast(r.error.message||'Terja
 /* Data */
 async function syncTime(){const t0=Date.now(),r=await sb.rpc('server_now');if(r.data)off=Date.parse(r.data)-(t0+Date.now())/2}
 async function loadMeta(){
- const [s,p]=await Promise.all([sb.from('settings').select('*').eq('id',1).single(),sb.from('products').select('*').order('id')]);
- if(s.error||p.error){toast('Gagal memuat data. Cek koneksi internet.');return false}
- db.nama=s.data.nama;db.blok=s.data.blok;db.products=p.data;$('#brand').textContent=db.nama;document.title=db.nama;return true}
+ const [s,p,k]=await Promise.all([sb.from('settings').select('*').eq('id',1).single(),sb.from('products').select('*').order('id'),sb.from('packages').select('*').order('id')]);
+ if(s.error||p.error||k.error){toast('Gagal memuat data. Cek koneksi internet.');return false}
+ db.nama=s.data.nama;db.blok=s.data.blok;db.products=p.data;db.packages=k.data;$('#brand').textContent=db.nama;document.title=db.nama;return true}
 async function loadUnits(quiet){
  const r=await sb.from('units').select('*').order('id');
  if(r.error){if(!quiet)toast('Gagal memuat unit. Cek koneksi internet.');return false}
- db.units=r.data.map(x=>({id:x.id,n:x.n,r:x.r,start:x.start_at?Date.parse(x.start_at):null,items:x.items||[]}));return true}
+ db.units=r.data.map(x=>({id:x.id,n:x.n,r:x.r,start:x.start_at?Date.parse(x.start_at):null,items:x.items||[],loan:x.loan_id}));return true}
 async function poll(){if(!me||document.querySelector('dialog[open]'))return;
  const a=JSON.stringify(db.units);await loadUnits(true);if(JSON.stringify(db.units)!==a)renderUnits()}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me)poll()});
@@ -165,7 +201,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me)poll()
 $$('nav button').forEach(b=>b.onclick=()=>{
  $$('nav button').forEach(x=>x.setAttribute('aria-selected',x===b));
  $$('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+b.dataset.v));
- if(b.dataset.v==='laporan')renderReport();if(b.dataset.v==='atur')renderSettings();
+ if(b.dataset.v==='sewa')renderLoans();if(b.dataset.v==='laporan')renderReport();if(b.dataset.v==='atur')renderSettings();
 });
 
 /* Unit */
@@ -174,10 +210,10 @@ function renderUnits(){
   return `<article class="u ${run?'run':''}" data-id="${u.id}"><div class="uh"><b>${esc(u.n)}</b><span>${rp(u.r)} per jam</span></div>`+
   (run?`<div class="tm" data-tm="${u.id}">00:00:00</div><div class="mu">Mulai ${hm(u.start)}. Sewa <b data-cs="${u.id}">Rp0</b>${j?`. Jajan <b>${rp(j)}</b>`:''}</div>
    <div class="row"><button class="btn sec" data-a="snack">Tambah jajan</button><button class="btn" data-a="stop">Stop</button></div>`
-  :`<div class="tm idle">Kosong</div><div class="mu"></div><div class="row"><button class="btn" data-a="start">Mulai</button></div>`)+`</article>`}).join('')||'<p>Belum ada unit. Tambahkan di Pengaturan.</p>';
+  :u.loan?`<div class="tm idle">Disewa keluar</div><div class="mu">Lihat tab Sewa</div>`:`<div class="tm idle">Kosong</div><div class="mu"></div><div class="row"><button class="btn" data-a="start">Mulai</button></div>`)+`</article>`}).join('')||'<p>Belum ada unit. Tambahkan di Pengaturan.</p>';
  tick();
 }
-function tick(){const n=now();db.units.forEach(u=>{if(u.start==null)return;
+function tick(){const n=now();loanTick(n);db.units.forEach(u=>{if(u.start==null)return;
  const t=document.querySelector(`[data-tm="${u.id}"]`),c=document.querySelector(`[data-cs="${u.id}"]`);
  if(t)t.textContent=dur(n-u.start);if(c)c.textContent=rp(rent(u.r,n-u.start))})}
 $('#units').onclick=async e=>{const b=e.target.closest('[data-a]');if(!b)return;
@@ -219,7 +255,7 @@ $('#bOk').onclick=async()=>{
  const s=await call(sb.rpc('stop_unit',{p_unit:bill.uid,p_end:new Date(bill.end).toISOString(),p_method:method,p_bayar:method==='Tunai'?+$('#cash').value:bill.total}));
  $('#dBill').close();await loadUnits();renderUnits();if(s&&s!==true)showStruk(s);
 };
-function showStruk(s){
+function showStruk(s){$('#sWa').hidden=true;
  $('#strukBox').innerHTML=`<div class="c"><b>${esc(db.nama)}</b><br>${new Date(s.t).toLocaleString('id-ID')}</div><hr><div>${esc(s.unit)}, ${hm(s.start_at)} sampai ${hm(s.t)}</div><div>Kasir: ${esc(s.kasir||'-')}</div>
  <div class="l2"><span>Sewa ${s.menit} menit</span><span>${rp(s.sewa)}</span></div>`+
  (s.items||[]).map(i=>`<div class="l2"><span>${esc(i.n)} x${i.q}</span><span>${rp(i.p*i.q)}</span></div>`).join('')+
@@ -235,12 +271,19 @@ async function renderReport(){
  const r=await sb.from('sales').select('*').gte('t',a.toISOString()).lt('t',b.toISOString()).order('t');
  if(r.error)return toast('Gagal memuat laporan.');
  const list=sales=r.data;
+ const lr=await sb.from('loans').select('*').or(`and(out_at.gte.${a.toISOString()},out_at.lt.${b.toISOString()}),and(in_at.gte.${a.toISOString()},in_at.lt.${b.toISOString()})`);
+ const ls=lr.error?[]:lr.data,inD=t=>t&&new Date(t)>=a&&new Date(t)<b;
+ const lOut=ls.filter(l=>inD(l.out_at)),lIn=ls.filter(l=>inD(l.in_at));
+ const lSewa=lOut.reduce((x,l)=>x+l.harga+l.ongkir,0),lDenda=lIn.reduce((x,l)=>x+l.denda_telat+l.denda_rusak,0);
+ const lTun=lOut.filter(l=>l.method==='Tunai').reduce((x,l)=>x+l.harga+l.ongkir,0)+lIn.filter(l=>l.method_in==='Tunai').reduce((x,l)=>x+l.denda_telat+l.denda_rusak,0);
  const sum=(f,k='total')=>list.filter(f).reduce((x,s)=>x+s[k],0),all=()=>true;
- $('#sT').textContent=rp(sum(all));$('#sR').textContent=rp(sum(all,'sewa'));$('#sJ').textContent=rp(sum(all,'jajan'));
- $('#sC').textContent=rp(sum(s=>s.method==='Tunai'));$('#sN').textContent=rp(sum(s=>s.method!=='Tunai'));
+ $('#sT').textContent=rp(sum(all)+lSewa+lDenda);$('#sL').textContent=rp(lSewa+lDenda);$('#sR').textContent=rp(sum(all,'sewa'));$('#sJ').textContent=rp(sum(all,'jajan'));
+ const tun=sum(s=>s.method==='Tunai')+lTun;$('#sC').textContent=rp(tun);$('#sN').textContent=rp(sum(all)+lSewa+lDenda-tun);
  const m={};list.forEach(s=>{const x=m[s.unit]||(m[s.unit]={n:0,mn:0,t:0});x.n++;x.mn+=s.menit;x.t+=s.total});
  $('#perUnit').innerHTML=Object.entries(m).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="r">${v.n}</td><td class="r">${v.mn}</td><td class="r">${rp(v.t)}</td></tr>`).join('')||'<tr><td colspan="4">Belum ada data.</td></tr>';
+ $('#loanRep').innerHTML=ls.map(l=>{const o=inD(l.out_at),i=inD(l.in_at);return `<tr><td>${esc(l.penyewa)}</td><td>${esc(l.paket)}</td><td>${esc(l.kasir||'-')}</td><td class="r">${rp((o?l.harga+l.ongkir:0)+(i?l.denda_telat+l.denda_rusak:0))}</td></tr>`}).join('')||'<tr><td colspan="4">Belum ada sewa bawa pulang.</td></tr>';
  const kk={};list.forEach(s=>{const n=s.kasir||'-',x=kk[n]||(kk[n]={n:0,t:0});x.n++;x.t+=s.total});
+ lOut.forEach(l=>{const n=l.kasir||'-',x=kk[n]||(kk[n]={n:0,t:0});x.n++;x.t+=l.harga+l.ongkir});
  $('#perKasir').innerHTML=Object.entries(kk).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="r">${v.n}</td><td class="r">${rp(v.t)}</td></tr>`).join('')||'<tr><td colspan="3">Belum ada data.</td></tr>';
  $('#slist').innerHTML=list.slice().reverse().map(s=>`<tr><td>${hm(s.t)}</td><td>${esc(s.unit)}</td><td>${s.menit} mnt</td><td>${esc(s.method)}</td><td>${esc(s.kasir||'-')}</td><td class="r">${rp(s.total)}</td><td>${isOwner()?`<button class="lnk" data-void="${s.id}">Hapus</button>`:''}</td></tr>`).join('')||'<tr><td colspan="7">Belum ada transaksi pada tanggal ini.</td></tr>';
 }
@@ -256,7 +299,7 @@ $('#csv').onclick=async()=>{let all=[],from=0;
 
 /* Pengaturan (owner) */
 function renderSettings(){
- if(!isOwner())return;
+ if(!isOwner())return;renderPaket();
  $('#aNama').value=db.nama;$('#aBlok').value=db.blok;
  $('#aUnits').innerHTML=db.units.map(u=>`<div class="f" data-u="${u.id}"><input data-k="n" value="${esc(u.n)}" aria-label="Nama unit"><input data-k="r" type="number" inputmode="numeric" value="${u.r}" aria-label="Tarif per jam" ${u.start!=null?'disabled':''}><button data-del ${u.start!=null?'disabled':''}>Hapus</button></div>`).join('');
  $('#aProds').innerHTML=db.products.map(p=>`<div class="f" data-p="${p.id}"><input data-k="n" value="${esc(p.n)}" aria-label="Nama barang"><input data-k="p" type="number" inputmode="numeric" value="${p.p}" aria-label="Harga"><button data-del>Hapus</button></div>`).join('');
@@ -276,6 +319,72 @@ $('#nuAdd').onclick=async()=>{const n=$('#nuN').value.trim(),r=+$('#nuR').value;
  if(await call(sb.from('units').insert({n,r}))){$('#nuN').value=$('#nuR').value='';refresh('units')}};
 $('#npAdd').onclick=async()=>{const n=$('#npN').value.trim(),p=+$('#npP').value;if(!n||!(p>=0)||$('#npP').value===''){toast('Isi nama barang dan harga.');return}
  if(await call(sb.from('products').insert({n,p}))){$('#npN').value=$('#npP').value='';refresh('products')}};
+
+/* Sewa bawa pulang */
+let loans=[],lMethod='Tunai',rMethod='Tunai',retId=null,retDt=0,retDp=0;
+const perJam=l=>Math.ceil(l.harga/l.jam/100)*100;
+const waNum=w=>{let d=String(w||'').replace(/\D/g,'');if(d.startsWith('0'))d='62'+d.slice(1);else if(d.startsWith('8'))d='62'+d;return d};
+const fdt=d=>new Date(d).toLocaleString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+async function renderLoans(){
+ const r=await sb.from('loans').select('*').is('in_at',null).order('due_at');
+ if(r.error)return toast('Gagal memuat data sewa.');
+ loans=r.data;
+ $('#loans').innerHTML=loans.map(l=>`<article class="u run" data-l="${l.id}"><div class="uh"><b>${esc(l.penyewa)}</b><span>${esc(l.unit_n)}</span></div>
+  <div class="mu">${esc(l.paket)}. Keluar ${fdt(l.out_at)}</div><div class="mu">Jatuh tempo ${fdt(l.due_at)}</div>
+  <div class="tm" data-due="${Date.parse(l.due_at)}" data-rate="${perJam(l)}" style="font-size:22px"></div>
+  <div class="mu">${esc(l.alamat||'')}</div>
+  <div class="row"><button class="btn sec" data-la="wa">WhatsApp</button><button class="btn" data-la="ret">Kembalikan</button></div></article>`).join('')||'<p>Tidak ada barang yang sedang disewa keluar.</p>';
+ loanTick(now());
+}
+function loanTick(n){document.querySelectorAll('[data-due]').forEach(e=>{const d=+e.dataset.due-n,a=Math.abs(d),h=a/36e5|0,m=Math.floor((a%36e5)/6e4);
+ if(d>=0){e.textContent='Sisa '+h+'j '+m+'m';e.style.color='var(--ink)'}else{e.textContent='Telat '+h+'j '+m+'m, denda '+rp(Math.ceil(a/36e5)*(+e.dataset.rate));e.style.color='var(--bad)'}})}
+$('#loans').onclick=e=>{const b=e.target.closest('[data-la]');if(!b)return;const l=loans.find(x=>x.id===+b.closest('[data-l]').dataset.l);
+ if(b.dataset.la==='wa'){if(!l.wa)return toast('Nomor WhatsApp belum diisi.');window.open('https://wa.me/'+waNum(l.wa),'_blank')}
+ if(b.dataset.la==='ret')openReturn(l)};
+function loanTot(){const p=db.packages.find(x=>x.id===+$('#lPk').value);return p?p.harga+(+$('#lOg').value||0)+(+$('#lDp').value||0):0}
+function setLM(m){lMethod=m;$$('#lSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));$('#lTot').textContent=rp(loanTot())}
+$('#loanNew').onclick=()=>{
+ const idle=db.units.filter(u=>u.start==null&&!u.loan);
+ if(!db.packages.length)return toast('Belum ada paket. Owner menambahkannya di Pengaturan.');
+ if(!idle.length)return toast('Tidak ada unit yang kosong.');
+ $('#lPk').innerHTML=db.packages.map(p=>`<option value="${p.id}">${esc(p.n)} (${p.jam} jam) ${rp(p.harga)}</option>`).join('');
+ $('#lUn').innerHTML=idle.map(u=>`<option value="${u.id}">${esc(u.n)}</option>`).join('');
+ ['#lNm','#lWa','#lAl','#lJm','#lDp','#lOg','#lKl'].forEach(s=>$(s).value='');setLM('Tunai');$('#dLoan').showModal()};
+['#lPk','#lOg','#lDp'].forEach(s=>$(s).addEventListener('input',()=>setLM(lMethod)));
+$('#lSeg').onclick=e=>{const b=e.target.closest('button');if(b)setLM(b.dataset.m)};
+$('#lCancel').onclick=()=>$('#dLoan').close();
+$('#lOk').onclick=async()=>{if(!$('#lNm').value.trim())return toast('Isi nama penyewa.');
+ $('#lOk').disabled=true;
+ const l=await call(sb.rpc('loan_out',{p_unit:+$('#lUn').value,p_paket:+$('#lPk').value,p_penyewa:$('#lNm').value,p_wa:$('#lWa').value,p_alamat:$('#lAl').value,p_jaminan:$('#lJm').value,p_deposit:+$('#lDp').value||0,p_ongkir:+$('#lOg').value||0,p_method:lMethod,p_kelengkapan:$('#lKl').value,p_catatan:''}));
+ $('#lOk').disabled=false;$('#dLoan').close();await loadUnits();renderUnits();renderLoans();if(l&&l!==true)showNota(l)};
+function showNota(l){
+ $('#strukBox').innerHTML=`<div class="c"><b>${esc(db.nama)}</b><br>NOTA SEWA BAWA PULANG</div><hr>
+ <div>Penyewa: ${esc(l.penyewa)}</div><div>WA: ${esc(l.wa||'-')}</div><div>Alamat: ${esc(l.alamat||'-')}</div><hr>
+ <div>${esc(l.paket)} (${esc(l.unit_n)})</div><div>Keluar: ${fdt(l.out_at)}</div><div>Kembali sebelum: ${fdt(l.due_at)}</div><div>Bawa: ${esc(l.kelengkapan||'-')}</div><hr>
+ <div class="l2"><span>Sewa</span><span>${rp(l.harga)}</span></div><div class="l2"><span>Ongkir</span><span>${rp(l.ongkir)}</span></div><div class="l2"><span>Deposit</span><span>${rp(l.deposit)}</span></div>
+ <div class="l2"><b>Dibayar</b><b>${rp(l.harga+l.ongkir+l.deposit)}</b></div><div>Jaminan: ${esc(l.jaminan||'-')}</div><div>Bayar: ${esc(l.method)}</div><hr>
+ <div>Telat dikenai denda ${rp(perJam(l))} per jam. Kerusakan atau kehilangan menjadi tanggung jawab penyewa. Deposit dikembalikan saat barang kembali.</div><hr><div class="c">Kasir: ${esc(l.kasir||'-')}<br>Terima kasih</div>`;
+ const t=`*NOTA SEWA ${db.nama}*\n${l.paket} (${l.unit_n})\nPenyewa: ${l.penyewa}\nKeluar: ${fdt(l.out_at)}\nKembali sebelum: ${fdt(l.due_at)}\nSewa ${rp(l.harga)}, ongkir ${rp(l.ongkir)}, deposit ${rp(l.deposit)}\nTotal dibayar: ${rp(l.harga+l.ongkir+l.deposit)}\nTelat dikenai denda ${rp(perJam(l))} per jam.\nTerima kasih.`;
+ const w=$('#sWa');w.hidden=false;w.onclick=()=>window.open('https://wa.me/'+waNum(l.wa)+'?text='+encodeURIComponent(t),'_blank');
+ $('#dStruk').showModal()}
+function openReturn(l){retId=l.id;const late=Math.max(0,Math.ceil((now()-Date.parse(l.due_at))/36e5));retDt=late*perJam(l);retDp=l.deposit;
+ $('#rT').textContent='Kembali: '+l.penyewa;
+ $('#rL').innerHTML=`<div class="l2"><span>${esc(l.paket)} (${esc(l.unit_n)})</span></div><div class="l2"><span>Deposit</span><span>${rp(l.deposit)}</span></div><div class="l2"><span>Telat ${late} jam</span><span>${rp(retDt)}</span></div>`;
+ $('#rRs').value='';$('#rCt').value='';setRM('Tunai');$('#dRet').showModal()}
+function setRM(m){rMethod=m;$$('#rSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));
+ const net=retDp-retDt-(+$('#rRs').value||0);
+ $('#rNet').textContent=net>=0?'Kembalikan deposit':'Penyewa bayar kekurangan';$('#rNetV').textContent=rp(Math.abs(net));$('#rSeg').style.display=net<0?'grid':'none'}
+$('#rRs').addEventListener('input',()=>setRM(rMethod));
+$('#rSeg').onclick=e=>{const b=e.target.closest('button');if(b)setRM(b.dataset.m)};
+$('#rCancel').onclick=()=>$('#dRet').close();
+$('#rOk').onclick=async()=>{$('#rOk').disabled=true;
+ const l=await call(sb.rpc('loan_return',{p_loan:retId,p_rusak:+$('#rRs').value||0,p_catatan:$('#rCt').value,p_method:rMethod}));
+ $('#rOk').disabled=false;$('#dRet').close();await loadUnits();renderUnits();renderLoans();
+ if(l&&l!==true)toast(l.refund>=0?'Selesai. Kembalikan deposit '+rp(l.refund):'Selesai. Penyewa bayar kekurangan '+rp(-l.refund))};
+function renderPaket(){$('#aPaket').innerHTML=db.packages.map(p=>`<div class="f" data-pk="${p.id}" style="grid-template-columns:2fr 1fr 1fr auto"><input data-k="n" value="${esc(p.n)}" aria-label="Nama paket"><input data-k="harga" type="number" inputmode="numeric" value="${p.harga}" aria-label="Harga"><input data-k="jam" type="number" inputmode="numeric" value="${p.jam}" aria-label="Durasi jam"><button data-del>Hapus</button></div>`).join('')}
+bindEdit('#aPaket','packages','pk');bindDel('#aPaket','packages','pk','Hapus paket ini?');
+$('#pkAdd').onclick=async()=>{const n=$('#pkN').value.trim(),hg=+$('#pkH').value,j=+$('#pkJ').value;if(!n||!(hg>=0)||!(j>0)){toast('Isi nama, harga, dan durasi jam.');return}
+ if(await call(sb.from('packages').insert({n,harga:hg,jam:j}))){$('#pkN').value=$('#pkH').value=$('#pkJ').value='';refresh('packages')}};
 
 /* Login */
 $('#lf').onsubmit=async e=>{e.preventDefault();$('#lErr').textContent='';$('#lBtn').disabled=true;
