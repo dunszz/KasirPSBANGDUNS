@@ -70,6 +70,7 @@ input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:100
 input[type=date]::-webkit-date-and-time-value{text-align:left}
 header nav{order:3;width:100%}
 </style>
+<script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 </head>
 <body>
@@ -97,8 +98,10 @@ header nav{order:3;width:100%}
   </div>
   <div class="card" style="overflow-x:auto"><h2>Per unit</h2>
    <table><thead><tr><th>Unit</th><th class="r">Sesi</th><th class="r">Menit</th><th class="r">Total</th></tr></thead><tbody id="perUnit"></tbody></table></div>
+  <div class="card" style="overflow-x:auto"><h2>Per kasir</h2>
+   <table><thead><tr><th>Kasir</th><th class="r">Sesi</th><th class="r">Total</th></tr></thead><tbody id="perKasir"></tbody></table></div>
   <div class="card" style="overflow-x:auto"><h2>Transaksi</h2>
-   <table><thead><tr><th>Selesai</th><th>Unit</th><th>Durasi</th><th>Bayar</th><th class="r">Total</th><th></th></tr></thead><tbody id="slist"></tbody></table></div>
+   <table><thead><tr><th>Selesai</th><th>Unit</th><th>Durasi</th><th>Bayar</th><th>Kasir</th><th class="r">Total</th><th></th></tr></thead><tbody id="slist"></tbody></table></div>
   <div class="card" id="dataCard"><h2>Data</h2><div class="row"><button class="btn sec" id="csv">Ekspor semua ke CSV</button></div></div>
  </section>
 
@@ -127,13 +130,12 @@ header nav{order:3;width:100%}
 <div id="toast" role="status"></div>
 
 <script>
-const SB_URL='https://qgzjvccispeokpuzuzrv.supabase.co/',SB_KEY='sb_publishable_-u9UlnYaCIqvhXxxsbjsTQ_NT0DVgdk';
 const sb=window.supabase.createClient(SB_URL,SB_KEY);
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 let db={nama:'RENTALPS',blok:15,units:[],products:[]},sales=[],me=null,off=0,bill=null,method='Tunai',snackId=null,started=false;
 const now=()=>Date.now()+off;
 const rp=n=>'Rp'+Math.round(n).toLocaleString('id-ID');
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"}[c]));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const day=d=>new Date(d).toLocaleDateString('sv');
 const hm=d=>new Date(d).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),3200)}
@@ -218,7 +220,7 @@ $('#bOk').onclick=async()=>{
  $('#dBill').close();await loadUnits();renderUnits();if(s&&s!==true)showStruk(s);
 };
 function showStruk(s){
- $('#strukBox').innerHTML=`<div class="c"><b>${esc(db.nama)}</b><br>${new Date(s.t).toLocaleString('id-ID')}</div><hr><div>${esc(s.unit)}, ${hm(s.start_at)} sampai ${hm(s.t)}</div>
+ $('#strukBox').innerHTML=`<div class="c"><b>${esc(db.nama)}</b><br>${new Date(s.t).toLocaleString('id-ID')}</div><hr><div>${esc(s.unit)}, ${hm(s.start_at)} sampai ${hm(s.t)}</div><div>Kasir: ${esc(s.kasir||'-')}</div>
  <div class="l2"><span>Sewa ${s.menit} menit</span><span>${rp(s.sewa)}</span></div>`+
  (s.items||[]).map(i=>`<div class="l2"><span>${esc(i.n)} x${i.q}</span><span>${rp(i.p*i.q)}</span></div>`).join('')+
  `<hr><div class="l2"><b>Total</b><b>${rp(s.total)}</b></div><div class="l2"><span>${esc(s.method)}</span><span>${rp(s.bayar)}</span></div><div class="l2"><span>Kembali</span><span>${rp(s.kembali)}</span></div><hr><div class="c">Terima kasih</div>`;
@@ -238,7 +240,9 @@ async function renderReport(){
  $('#sC').textContent=rp(sum(s=>s.method==='Tunai'));$('#sN').textContent=rp(sum(s=>s.method!=='Tunai'));
  const m={};list.forEach(s=>{const x=m[s.unit]||(m[s.unit]={n:0,mn:0,t:0});x.n++;x.mn+=s.menit;x.t+=s.total});
  $('#perUnit').innerHTML=Object.entries(m).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="r">${v.n}</td><td class="r">${v.mn}</td><td class="r">${rp(v.t)}</td></tr>`).join('')||'<tr><td colspan="4">Belum ada data.</td></tr>';
- $('#slist').innerHTML=list.slice().reverse().map(s=>`<tr><td>${hm(s.t)}</td><td>${esc(s.unit)}</td><td>${s.menit} mnt</td><td>${esc(s.method)}</td><td class="r">${rp(s.total)}</td><td>${isOwner()?`<button class="lnk" data-void="${s.id}">Hapus</button>`:''}</td></tr>`).join('')||'<tr><td colspan="6">Belum ada transaksi pada tanggal ini.</td></tr>';
+ const kk={};list.forEach(s=>{const n=s.kasir||'-',x=kk[n]||(kk[n]={n:0,t:0});x.n++;x.t+=s.total});
+ $('#perKasir').innerHTML=Object.entries(kk).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="r">${v.n}</td><td class="r">${rp(v.t)}</td></tr>`).join('')||'<tr><td colspan="3">Belum ada data.</td></tr>';
+ $('#slist').innerHTML=list.slice().reverse().map(s=>`<tr><td>${hm(s.t)}</td><td>${esc(s.unit)}</td><td>${s.menit} mnt</td><td>${esc(s.method)}</td><td>${esc(s.kasir||'-')}</td><td class="r">${rp(s.total)}</td><td>${isOwner()?`<button class="lnk" data-void="${s.id}">Hapus</button>`:''}</td></tr>`).join('')||'<tr><td colspan="7">Belum ada transaksi pada tanggal ini.</td></tr>';
 }
 $('#day').value=day(Date.now());$('#day').onchange=renderReport;
 $('#slist').onclick=async e=>{const b=e.target.closest('[data-void]');if(!b||!confirm('Hapus transaksi ini? Tindakan tidak bisa dibatalkan.'))return;
@@ -246,8 +250,8 @@ $('#slist').onclick=async e=>{const b=e.target.closest('[data-void]');if(!b||!co
 function download(n,t,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type}));a.download=n;document.body.appendChild(a);a.click();a.remove()}
 $('#csv').onclick=async()=>{let all=[],from=0;
  for(;;){const r=await sb.from('sales').select('*').order('t').range(from,from+999);if(r.error)return toast('Gagal mengekspor data.');all=all.concat(r.data);if(r.data.length<1000)break;from+=1000}
- const rows=[['Tanggal','Unit','Mulai','Selesai','Menit ditagih','Sewa','Jajanan','Total','Metode']];
- all.forEach(s=>rows.push([day(s.t),'"'+s.unit+'"',hm(s.start_at),hm(s.t),s.menit,s.sewa,s.jajan,s.total,s.method]));
+ const rows=[['Tanggal','Unit','Mulai','Selesai','Menit ditagih','Sewa','Jajanan','Total','Metode','Kasir']];
+ all.forEach(s=>rows.push([day(s.t),'"'+s.unit+'"',hm(s.start_at),hm(s.t),s.menit,s.sewa,s.jajan,s.total,s.method,'"'+(s.kasir||'')+'"']));
  download('laporan-rental.csv',rows.map(x=>x.join(',')).join('\n'),'text/csv')};
 
 /* Pengaturan (owner) */
