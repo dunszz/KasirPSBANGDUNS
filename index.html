@@ -65,7 +65,7 @@ dialog h2{margin:0 0 12px}
 #toast.on{opacity:1}
 @media print{body *{visibility:hidden}#strukBox,#strukBox *{visibility:visible}#strukBox{position:absolute;left:0;top:0;width:100%}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-[hidden]{display:none!important}.who{color:#B8C1D6;font-size:13px}#out{background:none;border:1.5px solid #3b4a6b;color:#fff;border-radius:8px;padding:6px 10px;font-weight:600}.login{max-width:380px;margin:12vh auto;padding:0 16px}.lnk{background:none;border:0;color:var(--bad);font-weight:600;padding:4px}
+[hidden]{display:none!important}.who{color:#B8C1D6;font-size:13px}#out,.hb{background:none;border:1.5px solid #3b4a6b;color:#fff;border-radius:8px;padding:6px 10px;font-weight:600}.login{max-width:380px;margin:12vh auto;padding:0 16px}.lnk{background:none;border:0;color:var(--bad);font-weight:600;padding:4px}
 input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:100%;max-width:100%;min-width:0;min-height:46px;text-align:left}
 input[type=date]::-webkit-date-and-time-value{text-align:left}
 header nav{order:3;width:100%}
@@ -79,7 +79,7 @@ dialog{overflow:auto}dialog label{margin-bottom:8px}
 <section id="login" class="login" hidden><h1 style="margin:0 0 4px">Masuk</h1><p style="color:var(--mut);margin-top:0">Gunakan akun yang diberikan pemilik usaha.</p>
 <form id="lf" class="card"><label>Email<input id="lE" type="email" autocomplete="username" required></label><label style="margin-top:10px">Password<input id="lP" type="password" autocomplete="current-password" required></label><p id="lErr" style="color:var(--bad);min-height:22px;margin:8px 0 0"></p><button class="btn" id="lBtn" style="width:100%">Masuk</button></form></section>
 <header id="hdr" hidden>
- <h1 id="brand">Kasir Rental</h1><span class="who" id="who"></span><button id="out">Keluar</button>
+ <h1 id="brand">Kasir Rental</h1><span class="who" id="who"></span><button class="hb" id="nadaBtn">Nada</button><button id="out">Keluar</button>
  <nav role="tablist">
   <button role="tab" data-v="unit" aria-selected="true">Unit</button>
   <button role="tab" data-v="sewa" aria-selected="false">Sewa</button>
@@ -163,6 +163,28 @@ dialog{overflow:auto}dialog label{margin-bottom:8px}
  <div class="l2 t"><span id="rNet"></span><span id="rNetV"></span></div>
  <div class="seg" id="rSeg"><button data-m="Tunai" aria-pressed="true">Tunai</button><button data-m="QRIS" aria-pressed="false">QRIS</button><button data-m="Transfer" aria-pressed="false">Transfer</button></div>
  <div class="row"><button class="btn sec" id="rCancel">Batal</button><button class="btn" id="rOk">Selesai</button></div></dialog>
+<dialog id="dStart"><h2 id="sT2"></h2>
+ <div class="quick" id="durQ"><button data-m="30">30 mnt</button><button data-m="60">1 jam</button><button data-m="120">2 jam</button><button data-m="180">3 jam</button><button data-m="0">Tanpa batas</button></div>
+ <div class="f" style="grid-template-columns:1fr 1fr"><label>Jam<input id="dH" type="number" inputmode="numeric" min="0" placeholder="0"></label><label>Menit<input id="dM" type="number" inputmode="numeric" min="0" max="59" placeholder="0"></label></div>
+ <div class="mu" id="dTxt"></div>
+ <div class="row"><button class="btn sec" id="dCancel">Batal</button><button class="btn" id="dGo">Mulai</button></div></dialog>
+
+<dialog id="dExt"><h2>Tambah waktu</h2>
+ <div class="quick"><button data-x="15">+15 menit</button><button data-x="30">+30 menit</button><button data-x="60">+1 jam</button><button data-x="120">+2 jam</button></div>
+ <div class="row"><button class="btn sec" id="xCancel">Batal</button></div></dialog>
+
+<dialog id="dRing"><h2 id="rgT" style="color:var(--bad)">Waktu habis</h2>
+ <p class="mu" id="rgNote" hidden>Suara diblokir browser. Ketuk Bunyikan.</p>
+ <div class="row"><button class="btn sec" id="rgPlay" hidden>Bunyikan</button></div>
+ <div class="row"><button class="btn" id="rgOff">Matikan alarm</button></div>
+ <div class="row"><button class="btn sec" id="rgExt">Tambah waktu</button><button class="btn sec" id="rgStop">Stop dan tagih</button></div></dialog>
+
+<dialog id="dNada"><h2>Nada dering</h2>
+ <p class="mu" id="nStat"></p>
+ <div class="row"><button class="btn" id="nPick">Pilih file MP3</button><button class="btn sec" id="nTest">Tes bunyi</button></div>
+ <div class="row"><button class="btn sec" id="nDef">Pakai nada bawaan</button><button class="btn sec" id="nClose">Tutup</button></div>
+ <input type="file" id="nFile" accept="audio/*,.mp3" hidden>
+ <p class="mu">Nada disimpan di perangkat ini saja. Alarm hanya bunyi di perangkat yang menekan Mulai.</p></dialog>
 <div id="toast" role="status"></div>
 
 <script>
@@ -192,7 +214,7 @@ async function loadMeta(){
 async function loadUnits(quiet){
  const r=await sb.from('units').select('*').order('id');
  if(r.error){if(!quiet)toast('Gagal memuat unit. Cek koneksi internet.');return false}
- db.units=r.data.map(x=>({id:x.id,n:x.n,r:x.r,start:x.start_at?Date.parse(x.start_at):null,items:x.items||[],loan:x.loan_id}));return true}
+ db.units=r.data.map(x=>({id:x.id,n:x.n,r:x.r,start:x.start_at?Date.parse(x.start_at):null,items:x.items||[],loan:x.loan_id,target:x.target_min,dev:x.device}));return true}
 async function poll(){if(!me||document.querySelector('dialog[open]'))return;
  const a=JSON.stringify(db.units);await loadUnits(true);if(JSON.stringify(db.units)!==a)renderUnits()}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me)poll()});
@@ -208,17 +230,18 @@ $$('nav button').forEach(b=>b.onclick=()=>{
 function renderUnits(){
  $('#units').innerHTML=db.units.map(u=>{const run=u.start!=null,j=itemsTotal(u);
   return `<article class="u ${run?'run':''}" data-id="${u.id}"><div class="uh"><b>${esc(u.n)}</b><span>${rp(u.r)} per jam</span></div>`+
-  (run?`<div class="tm" data-tm="${u.id}">00:00:00</div><div class="mu">Mulai ${hm(u.start)}. Sewa <b data-cs="${u.id}">Rp0</b>${j?`. Jajan <b>${rp(j)}</b>`:''}</div>
-   <div class="row"><button class="btn sec" data-a="snack">Tambah jajan</button><button class="btn" data-a="stop">Stop</button></div>`
+  (run?`<div class="tm" data-tm="${u.id}">00:00:00</div><div class="mu">Mulai ${hm(u.start)}${u.target?', paket '+fmtMin(u.target):''}. Sewa <b data-cs="${u.id}">Rp0</b>${j?`. Jajan <b>${rp(j)}</b>`:''}</div>
+   <div class="row"><button class="btn sec" data-a="snack">Jajan</button>${u.target?'<button class="btn sec" data-a="extend">+ Waktu</button>':''}<button class="btn" data-a="stop">Stop</button></div>`
   :u.loan?`<div class="tm idle">Disewa keluar</div><div class="mu">Lihat tab Sewa</div>`:`<div class="tm idle">Kosong</div><div class="mu"></div><div class="row"><button class="btn" data-a="start">Mulai</button></div>`)+`</article>`}).join('')||'<p>Belum ada unit. Tambahkan di Pengaturan.</p>';
- tick();
+ tick();wakeSync();
 }
 function tick(){const n=now();loanTick(n);db.units.forEach(u=>{if(u.start==null)return;
  const t=document.querySelector(`[data-tm="${u.id}"]`),c=document.querySelector(`[data-cs="${u.id}"]`);
- if(t)t.textContent=dur(n-u.start);if(c)c.textContent=rp(rent(u.r,n-u.start))})}
+ if(t){if(u.target){const rem=u.start+u.target*60000-n;t.textContent=rem>=0?dur(rem):'+'+dur(-rem);t.style.color=rem>=0?'':'var(--bad)'}else t.textContent=dur(n-u.start)}
+ if(c)c.textContent=rp(rent(u.r,effMs(u,n-u.start)))});alarmCheck(n)}
 $('#units').onclick=async e=>{const b=e.target.closest('[data-a]');if(!b)return;
  const u=unit(+b.closest('.u').dataset.id),a=b.dataset.a;
- if(a==='start'){b.disabled=true;await call(sb.rpc('start_unit',{p_unit:u.id}));await loadUnits();renderUnits()}
+ if(a==='start')openStart(u);if(a==='extend')openExtend(u);
  if(a==='snack')openSnack(u);if(a==='stop')openBill(u);
 };
 
@@ -235,10 +258,10 @@ $('#snOk').onclick=()=>{$('#dSnack').close();renderUnits()};
 
 /* Tagihan */
 function openBill(u){
- const end=now(),ms=end-u.start,sewa=rent(u.r,ms),j=itemsTotal(u);
+ const end=now(),ms=end-u.start,em=effMs(u,ms),sewa=rent(u.r,em),j=itemsTotal(u);
  bill={uid:u.id,end,ms,sewa,j,total:sewa+j};
  $('#bT').textContent='Tagihan '+u.n;
- $('#bL').innerHTML=`<div class="l2"><span>Durasi main</span><span>${dur(ms)}</span></div><div class="l2"><span>Ditagih ${billedMin(ms)} menit</span><span>${rp(sewa)}</span></div>`+
+ $('#bL').innerHTML=`<div class="l2"><span>Durasi main</span><span>${dur(ms)}</span></div><div class="l2"><span>Ditagih ${billedMin(em)} menit</span><span>${rp(sewa)}</span></div>`+
   u.items.map(i=>`<div class="l2"><span>${esc(i.n)} x${i.q}</span><span>${rp(i.p*i.q)}</span></div>`).join('')+`<div class="l2 t"><span>Total</span><span>${rp(bill.total)}</span></div>`;
  const t=bill.total,opts=[...new Set([t,Math.ceil(t/5000)*5000,Math.ceil(t/10000)*10000,Math.ceil(t/50000)*50000])].filter(x=>x>=t);
  $('#quick').innerHTML=opts.map((v,i)=>`<button data-v="${v}">${i===0?'Uang pas':rp(v)}</button>`).join('');
@@ -290,7 +313,10 @@ async function renderReport(){
 $('#day').value=day(Date.now());$('#day').onchange=renderReport;
 $('#slist').onclick=async e=>{const b=e.target.closest('[data-void]');if(!b||!confirm('Hapus transaksi ini? Tindakan tidak bisa dibatalkan.'))return;
  if(await call(sb.from('sales').delete().eq('id',+b.dataset.void)))renderReport()};
-function download(n,t,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type}));a.download=n;document.body.appendChild(a);a.click();a.remove()}
+async function download(n,t,type){
+ if(!/iP(hone|ad|od)/.test(navigator.userAgent)){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type}));a.download=n;document.body.appendChild(a);a.click();a.remove();return}
+ try{const f=new File([t],n,{type});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e.name==='AbortError')return}
+ try{await navigator.clipboard.writeText(t);toast('Data disalin. Tempel ke Catatan atau aplikasi spreadsheet.')}catch(e){toast('Ekspor tidak didukung di browser ini.')}}
 $('#csv').onclick=async()=>{let all=[],from=0;
  for(;;){const r=await sb.from('sales').select('*').order('t').range(from,from+999);if(r.error)return toast('Gagal mengekspor data.');all=all.concat(r.data);if(r.data.length<1000)break;from+=1000}
  const rows=[['Tanggal','Unit','Mulai','Selesai','Menit ditagih','Sewa','Jajanan','Total','Metode','Kasir']];
@@ -385,6 +411,67 @@ function renderPaket(){$('#aPaket').innerHTML=db.packages.map(p=>`<div class="f"
 bindEdit('#aPaket','packages','pk');bindDel('#aPaket','packages','pk','Hapus paket ini?');
 $('#pkAdd').onclick=async()=>{const n=$('#pkN').value.trim(),hg=+$('#pkH').value,j=+$('#pkJ').value;if(!n||!(hg>=0)||!(j>0)){toast('Isi nama, harga, dan durasi jam.');return}
  if(await call(sb.from('packages').insert({n,harga:hg,jam:j}))){$('#pkN').value=$('#pkH').value=$('#pkJ').value='';refresh('packages')}};
+
+/* Timer hitung mundur, alarm, nada dering */
+const devId=(()=>{let d=localStorage.getItem('devId');if(!d){d=(crypto.randomUUID?crypto.randomUUID():String(Math.random()).slice(2));localStorage.setItem('devId',d)}return d})();
+const effMs=(u,ms)=>u.target?Math.max(ms,u.target*60000):ms;
+const fmtMin=m=>(m>=60?Math.floor(m/60)+' jam':'')+(m%60?(m>=60?' ':'')+(m%60)+' mnt':'');
+let startU=null,extU=null,ringUnit=null,wake=null,customUrl=null,defUrl=null,unlocked=false;
+const AU=new Audio();AU.loop=true;AU.preload='auto';
+function beepWav(){const sr=22050,pat=[[880,.18],[0,.08],[880,.18],[0,.08],[880,.18],[0,.6]],n=Math.floor(pat.reduce((a,x)=>a+x[1],0)*sr),buf=new ArrayBuffer(44+n*2),v=new DataView(buf);
+ const w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+ w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+ let i=0;pat.forEach(([f,d])=>{const k=Math.floor(d*sr);for(let j=0;j<k&&i<n;j++,i++){const e=Math.min(1,j/200,(k-j)/200);v.setInt16(44+i*2,f?Math.sin(2*Math.PI*f*j/sr)*12000*e:0,true)}});
+ return URL.createObjectURL(new Blob([buf],{type:'audio/wav'}))}
+const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open('kasir-nada',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+async function nadaGet(){try{const d=await idb();return await new Promise(res=>{const q=d.transaction('f').objectStore('f').get('nada');q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)})}catch(e){return null}}
+async function nadaSet(b){const d=await idb();return new Promise((res,rej)=>{const tx=d.transaction('f','readwrite');b?tx.objectStore('f').put(b,'nada'):tx.objectStore('f').delete('nada');tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}
+async function loadTone(){const b=await nadaGet();if(customUrl){URL.revokeObjectURL(customUrl);customUrl=null}if(b)customUrl=URL.createObjectURL(b);
+ AU.src=customUrl||(defUrl=defUrl||beepWav());$('#nStat').textContent=b?'Nada khusus: '+(localStorage.getItem('nadaName')||'file MP3'):'Nada bawaan'}
+function unlockAudio(){if(unlocked)return;unlocked=true;AU.muted=true;const p=AU.play();if(p)p.then(()=>{AU.pause();AU.currentTime=0;AU.muted=false}).catch(()=>{AU.muted=false;unlocked=false})}
+document.addEventListener('pointerdown',()=>unlockAudio(),{once:true});
+async function wakeSync(){const need=db.units.some(u=>u.start!=null&&u.target&&u.dev===devId);
+ try{if(need&&!wake&&navigator.wakeLock){wake=await navigator.wakeLock.request('screen');wake.addEventListener('release',()=>{wake=null})}else if(!need&&wake){await wake.release();wake=null}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me)wakeSync()});
+
+function openStart(u){startU=u;$('#sT2').textContent='Mulai: '+u.n;$('#dH').value=$('#dM').value='';durInfo();$('#dStart').showModal()}
+const durMin=()=>(+$('#dH').value||0)*60+(+$('#dM').value||0);
+function durInfo(){const m=durMin();$('#dTxt').textContent=m>0?'Paket '+fmtMin(m)+': '+rp(rent(startU.r,m*60000))+'. Jika lebih, dihitung tambahan.':'Tanpa batas waktu: ditagih sesuai lama main.'}
+$('#durQ').onclick=e=>{const b=e.target.closest('button');if(!b)return;const m=+b.dataset.m;$('#dH').value=m?(Math.floor(m/60)||''):'';$('#dM').value=m?(m%60||''):'';durInfo()};
+['#dH','#dM'].forEach(s=>$(s).addEventListener('input',durInfo));
+$('#dCancel').onclick=()=>$('#dStart').close();
+$('#dGo').onclick=async()=>{const m=durMin();unlockAudio();$('#dGo').disabled=true;
+ await call(sb.rpc('start_unit',{p_unit:startU.id,p_menit:m>0?m:null,p_device:devId}));
+ $('#dGo').disabled=false;$('#dStart').close();await loadUnits();renderUnits()};
+
+function openExtend(u){extU=u;$('#dExt').showModal()}
+$('#dExt').onclick=async e=>{const b=e.target.closest('[data-x]');if(!b)return;
+ await call(sb.rpc('extend_unit',{p_unit:extU.id,p_menit:+b.dataset.x}));$('#dExt').close();stopRing();await loadUnits();renderUnits()};
+$('#xCancel').onclick=()=>$('#dExt').close();
+
+function alarmCheck(n){if(ringUnit!=null)return;
+ for(const u of db.units){if(u.start==null||!u.target||u.dev!==devId)continue;
+  if(n>=u.start+u.target*60000&&!localStorage.getItem('ack:'+u.id+':'+u.start+':'+u.target)){startRing(u);return}}}
+function startRing(u){ringUnit=u.id;$('#rgT').textContent='Waktu habis: '+u.n;$('#rgNote').hidden=true;$('#rgPlay').hidden=true;$('#dRing').showModal();
+ AU.currentTime=0;const p=AU.play();if(p)p.catch(()=>{$('#rgNote').hidden=false;$('#rgPlay').hidden=false});
+ try{navigator.vibrate&&navigator.vibrate([400,200,400])}catch(e){}}
+function stopRing(){AU.pause();AU.currentTime=0;
+ if(ringUnit!=null){const u=unit(ringUnit);if(u)localStorage.setItem('ack:'+u.id+':'+u.start+':'+u.target,'1');ringUnit=null}
+ if($('#dRing').open)$('#dRing').close()}
+$('#rgPlay').onclick=()=>{AU.play().then(()=>{$('#rgNote').hidden=true;$('#rgPlay').hidden=true}).catch(()=>{})};
+$('#rgOff').onclick=stopRing;
+$('#rgExt').onclick=()=>{const u=unit(ringUnit);if(u){AU.pause();openExtend(u)}};
+$('#rgStop').onclick=()=>{const u=unit(ringUnit);stopRing();if(u)openBill(u)};
+
+$('#nadaBtn').onclick=()=>{loadTone();$('#dNada').showModal()};
+$('#nPick').onclick=()=>$('#nFile').click();
+$('#nFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+ if(f.size>10e6)return toast('File terlalu besar (maksimal 10 MB).');
+ try{await nadaSet(f);localStorage.setItem('nadaName',f.name);await loadTone();toast('Nada disimpan di perangkat ini.')}catch(err){toast('Gagal menyimpan nada.')}};
+$('#nTest').onclick=()=>{if(AU.paused){AU.currentTime=0;AU.play().catch(()=>toast('Suara diblokir. Ketuk lagi.'))}else AU.pause()};
+$('#nDef').onclick=async()=>{try{await nadaSet(null)}catch(e){}localStorage.removeItem('nadaName');await loadTone()};
+$('#nClose').onclick=()=>{AU.pause();$('#dNada').close()};
+loadTone();
 
 /* Login */
 $('#lf').onsubmit=async e=>{e.preventDefault();$('#lErr').textContent='';$('#lBtn').disabled=true;
