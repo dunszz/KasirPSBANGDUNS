@@ -235,7 +235,7 @@ function renderUnits(){
   (run?`<div class="tm" data-tm="${u.id}">00:00:00</div><div class="mu">Mulai ${hm(u.start)}${u.target?', paket '+fmtMin(u.target):''}. Sewa <b data-cs="${u.id}">Rp0</b>${j?`. Jajan <b>${rp(j)}</b>`:''}</div>
    <div class="row"><button class="btn sec" data-a="snack">Jajan</button>${u.target?'<button class="btn sec" data-a="extend">+ Waktu</button>':''}${u.target&&u.ot==null?`<button class="btn sec" data-a="lanjut" data-lj="${u.id}" hidden>Lanjut</button>`:''}<button class="btn" data-a="stop">Stop</button></div>`
   :u.loan?`<div class="tm idle">Disewa keluar</div><div class="mu">Lihat tab Sewa</div>`:`<div class="tm idle">Kosong</div><div class="mu"></div><div class="row"><button class="btn" data-a="start">Mulai</button></div>`)+`</article>`}).join('')||'<p>Belum ada unit. Tambahkan di Pengaturan.</p>';
- tick();wakeSync();
+ tick();wakeSync();keepSync();
 }
 function tick(){const n=now();loanTick(n);db.units.forEach(u=>{if(u.start==null)return;
  const t=document.querySelector(`[data-tm="${u.id}"]`),c=document.querySelector(`[data-cs="${u.id}"]`);
@@ -424,8 +424,20 @@ function calcSewa(u,end){
  if(u.ot!=null){const o=Math.max(0,end-u.ot);sewa+=rent(u.r,o);menit+=billedMin(o)}
  return{sewa,menit}}
 const fmtMin=m=>(m>=60?Math.floor(m/60)+' jam':'')+(m%60?(m>=60?' ':'')+(m%60)+' mnt':'');
-let startU=null,extU=null,ringUnit=null,wake=null,customUrl=null,defUrl=null,unlocked=false;
+let startU=null,extU=null,ringUnit=null,wake=null,customUrl=null,defUrl=null,unlocked=false,viaKE=false,silentUrl=null;
 const AU=new Audio();AU.loop=true;AU.preload='auto';
+const KE=new Audio();KE.loop=true;KE.preload='auto';
+function silentWav(){const sr=8000,n=sr,buf=new ArrayBuffer(44+n*2),v=new DataView(buf);
+ const w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+ w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+ for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.floor(Math.random()*5)-2,true);
+ return URL.createObjectURL(new Blob([buf],{type:'audio/wav'}))}
+function setMeta(t,a){try{if('mediaSession' in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:t,artist:a})}catch(e){}}
+function keepStart(on){if(!on)return;if(!silentUrl)silentUrl=silentWav();if(!KE.src)KE.src=silentUrl;KE.play().catch(()=>{})}
+function keepSync(){
+ const need=db.units.some(u=>u.start!=null&&u.target&&u.dev===devId&&u.ot==null&&!localStorage.getItem('ack:'+u.id+':'+u.start+':'+u.end));
+ if(need){keepStart(true);if(KE.paused&&!viaKE)KE.play().catch(()=>{});setMeta('Timer PS aktif','RentalPS')}
+ else if(!viaKE&&!KE.paused)KE.pause()}
 function beepWav(){const sr=22050,pat=[[880,.18],[0,.08],[880,.18],[0,.08],[880,.18],[0,.6]],n=Math.floor(pat.reduce((a,x)=>a+x[1],0)*sr),buf=new ArrayBuffer(44+n*2),v=new DataView(buf);
  const w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
  w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
@@ -434,13 +446,14 @@ function beepWav(){const sr=22050,pat=[[880,.18],[0,.08],[880,.18],[0,.08],[880,
 const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open('kasir-nada',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 async function nadaGet(){try{const d=await idb();return await new Promise(res=>{const q=d.transaction('f').objectStore('f').get('nada');q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)})}catch(e){return null}}
 async function nadaSet(b){const d=await idb();return new Promise((res,rej)=>{const tx=d.transaction('f','readwrite');b?tx.objectStore('f').put(b,'nada'):tx.objectStore('f').delete('nada');tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}
-async function loadTone(){const b=await nadaGet();if(customUrl){URL.revokeObjectURL(customUrl);customUrl=null}if(b)customUrl=URL.createObjectURL(b);
+async function loadTone(){const b=await nadaGet();if(customUrl){URL.revokeObjectURL(customUrl);customUrl=null}if(b)customUrl=URL.createObjectURL(b instanceof Blob?b:new Blob([b.buf],{type:b.type||'audio/mpeg'}));
  AU.src=customUrl||(defUrl=defUrl||beepWav());$('#nStat').textContent=b?'Nada khusus: '+(localStorage.getItem('nadaName')||'file MP3'):'Nada bawaan'}
 function unlockAudio(){if(unlocked)return;unlocked=true;AU.muted=true;const p=AU.play();if(p)p.then(()=>{AU.pause();AU.currentTime=0;AU.muted=false}).catch(()=>{AU.muted=false;unlocked=false})}
 document.addEventListener('pointerdown',()=>unlockAudio(),{once:true});
+document.addEventListener('pointerdown',()=>{if(me)keepSync()});
 async function wakeSync(){const need=db.units.some(u=>u.start!=null&&u.target&&u.dev===devId);
  try{if(need&&!wake&&navigator.wakeLock){wake=await navigator.wakeLock.request('screen');wake.addEventListener('release',()=>{wake=null})}else if(!need&&wake){await wake.release();wake=null}}catch(e){}}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me)wakeSync()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me){wakeSync();keepSync()}});
 
 function openStart(u){startU=u;$('#sT2').textContent='Mulai: '+u.n;$('#dH').value=$('#dM').value='';durInfo();$('#dStart').showModal()}
 const durMin=()=>(+$('#dH').value||0)*60+(+$('#dM').value||0);
@@ -448,7 +461,7 @@ function durInfo(){const m=durMin();$('#dTxt').textContent=m>0?'Paket '+fmtMin(m
 $('#durQ').onclick=e=>{const b=e.target.closest('button');if(!b)return;const m=+b.dataset.m;$('#dH').value=m?(Math.floor(m/60)||''):'';$('#dM').value=m?(m%60||''):'';durInfo()};
 ['#dH','#dM'].forEach(s=>$(s).addEventListener('input',durInfo));
 $('#dCancel').onclick=()=>$('#dStart').close();
-$('#dGo').onclick=async()=>{const m=durMin();unlockAudio();$('#dGo').disabled=true;
+$('#dGo').onclick=async()=>{const m=durMin();unlockAudio();keepStart(m>0);$('#dGo').disabled=true;
  await call(sb.rpc('start_unit',{p_unit:startU.id,p_menit:m>0?m:null,p_device:devId}));
  $('#dGo').disabled=false;$('#dStart').close();await loadUnits();renderUnits()};
 
@@ -461,11 +474,12 @@ function alarmCheck(n){if(ringUnit!=null)return;
  for(const u of db.units){if(u.start==null||!u.target||u.dev!==devId)continue;
   if(u.ot==null&&u.end!=null&&n>=u.end&&!localStorage.getItem('ack:'+u.id+':'+u.start+':'+u.end)){startRing(u);return}}}
 function startRing(u){ringUnit=u.id;$('#rgT').textContent='Waktu habis: '+u.n;$('#rgNote').hidden=true;$('#rgPlay').hidden=true;$('#dRing').showModal();
- AU.currentTime=0;const p=AU.play();if(p)p.catch(()=>{$('#rgNote').hidden=false;$('#rgPlay').hidden=false});
+ setMeta('Waktu habis: '+u.n,'RentalPS');AU.currentTime=0;const blocked=()=>{$('#rgNote').hidden=false;$('#rgPlay').hidden=false};
+ const p=AU.play();if(p)p.catch(()=>{if(!KE.src)return blocked();KE.src=AU.src;KE.loop=true;viaKE=true;KE.play().catch(blocked)});
  try{navigator.vibrate&&navigator.vibrate([400,200,400])}catch(e){}}
-function stopRing(){AU.pause();AU.currentTime=0;
+function stopRing(){AU.pause();AU.currentTime=0;if(viaKE){viaKE=false;KE.pause();if(silentUrl)KE.src=silentUrl}
  if(ringUnit!=null){const u=unit(ringUnit);if(u)localStorage.setItem('ack:'+u.id+':'+u.start+':'+u.end,'1');ringUnit=null}
- if($('#dRing').open)$('#dRing').close()}
+ if($('#dRing').open)$('#dRing').close();keepSync()}
 $('#rgPlay').onclick=()=>{AU.play().then(()=>{$('#rgNote').hidden=true;$('#rgPlay').hidden=true}).catch(()=>{})};
 $('#rgOff').onclick=stopRing;
 $('#rgGo').onclick=async()=>{const u=unit(ringUnit);if(!u)return;await call(sb.rpc('continue_unit',{p_unit:u.id}));stopRing();await loadUnits();renderUnits()};
@@ -474,9 +488,12 @@ $('#rgStop').onclick=()=>{const u=unit(ringUnit);stopRing();if(u)openBill(u)};
 
 $('#nadaBtn').onclick=()=>{loadTone();$('#dNada').showModal()};
 $('#nPick').onclick=()=>$('#nFile').click();
-$('#nFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
- if(f.size>10e6)return toast('File terlalu besar (maksimal 10 MB).');
- try{await nadaSet(f);localStorage.setItem('nadaName',f.name);await loadTone();toast('Nada disimpan di perangkat ini.')}catch(err){toast('Gagal menyimpan nada.')}};
+$('#nFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+ if(f.size>15e6){e.target.value='';return toast('File terlalu besar (maksimal 15 MB).')}
+ try{const buf=await f.arrayBuffer();e.target.value='';
+  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(x){}
+  await nadaSet({buf,type:f.type||'audio/mpeg'});localStorage.setItem('nadaName',f.name);await loadTone();toast('Nada disimpan di perangkat ini.')}
+ catch(err){e.target.value='';toast('Gagal menyimpan nada ('+((err&&err.name)||'error')+'). Pilih ulang file dari aplikasi File, pastikan sudah terunduh dari iCloud.')}};
 $('#nTest').onclick=()=>{if(AU.paused){AU.currentTime=0;AU.play().catch(()=>toast('Suara diblokir. Ketuk lagi.'))}else AU.pause()};
 $('#nDef').onclick=async()=>{try{await nadaSet(null)}catch(e){}localStorage.removeItem('nadaName');await loadTone()};
 $('#nClose').onclick=()=>{AU.pause();$('#dNada').close()};
